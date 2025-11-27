@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 XAUUSD Signal Bot - BOTH PATTERNS</title>
+    <!-- Same CSS as before -->
+    <style>
+        /* Previous CSS code यहीं paste करें */
+        .pattern-badge { 
+            display: inline-block; 
+            padding: 4px 8px; 
+            border-radius: 12px; 
+            font-size: 11px; 
+            font-weight: bold; 
+            margin: 2px;
+        }
+        .engulfing { background: linear-gradient(45deg, #4ade80, #22c55e); color: white; }
+        .pinbar { background: linear-gradient(45deg, #f59e0b, #d97706); color: white; }
+        .combo { background: linear-gradient(45deg, #ffd700, #ffed4e); color: #000; }
+    </style>
+</head>
+<body>
+    <!-- Previous HTML structure -->
+
+    <div class="log-container" id="log">
+        <div class="log-entry success">🚀 DUAL PATTERN BOT READY!</div>
+        <div class="log-entry success">✅ Engulfing + Pin Bar BOTH working</div>
+        <div class="log-entry success">🔥 COMBO signals = STRONGER signals!</div>
+    </div>
+
+    <script>
+        class DualPatternBot {
+            constructor() {
+                this.isRunning = false;
+                this.timeframes = ['15min', '1h', '4h'];
+                this.init();
+            }
+
+            // 🔥 ENHANCED PATTERN DETECTION
+            async detectPatterns(prevCandle, currentCandle) {
+                const patterns = [];
+                let signal = null;
+                let strength = 1;
+
+                // 1. ENGULFING CHECK
+                const engulfing = this.checkEngulfing(prevCandle, currentCandle);
+                if (engulfing) {
+                    patterns.push({ type: 'ENGULFING', signal: engulfing });
+                    signal = engulfing;
+                    strength += 1;
+                }
+
+                // 2. PIN BAR CHECK
+                const pinbar = this.checkPinBar(currentCandle);
+                if (pinbar) {
+                    patterns.push({ type: 'PIN BAR', signal: pinbar });
+                    if (!signal || pinbar === signal) {
+                        signal = pinbar;
+                    }
+                    strength += 1;
+                }
+
+                // 3. COMBO DETECTION
+                if (patterns.length > 1) {
+                    strength += 1; // Extra strength for combo
+                }
+
+                return {
+                    signal,
+                    patterns,
+                    strength,
+                    isCombo: patterns.length > 1
+                };
+            }
+
+            // ENGULFING PATTERN ✅
+            checkEngulfing(prev, curr) {
+                const pOpen = parseFloat(prev.open);
+                const pClose = parseFloat(prev.close);
+                const cOpen = parseFloat(curr.open);
+                const cClose = parseFloat(curr.close);
+
+                // BULLISH ENGULFING
+                if (pClose < pOpen && cClose > cOpen) {
+                    if (cOpen <= pClose && cClose >= pOpen) {
+                        return 'BUY';
+                    }
+                }
+
+                // BEARISH ENGULFING
+                if (pClose > pOpen && cClose < cOpen) {
+                    if (cOpen >= pClose && cClose <= pOpen) {
+                        return 'SELL';
+                    }
+                }
+
+                return null;
+            }
+
+            // PIN BAR PATTERN ✅
+            checkPinBar(candle) {
+                const o = parseFloat(candle.open);
+                const h = parseFloat(candle.high);
+                const l = parseFloat(candle.low);
+                const c = parseFloat(candle.close);
+
+                const body = Math.abs(c - o);
+                const totalRange = h - l;
+                
+                if (totalRange === 0 || body / totalRange > 0.35) return null;
+
+                const upperWick = h - Math.max(o, c);
+                const lowerWick = Math.min(o, c) - l;
+
+                // BULLISH PIN BAR (Hammer)
+                if (lowerWick >= totalRange * 0.6 && 
+                    body <= totalRange * 0.35 && 
+                    (c >= o || upperWick <= totalRange * 0.1)) {
+                    return 'BUY';
+                }
+
+                // BEARISH PIN BAR (Shooting Star)
+                if (upperWick >= totalRange * 0.6 && 
+                    body <= totalRange * 0.35 && 
+                    (c <= o || lowerWick <= totalRange * 0.1)) {
+                    return 'SELL';
+                }
+
+                return null;
+            }
+
+            // 🔥 ENHANCED SIGNAL GENERATION
+            async generateSignal(prevCandle, currentCandle, timeframe) {
+                const detection = await this.detectPatterns(prevCandle, currentCandle);
+                
+                if (!detection.signal) return null;
+
+                const entryPrice = parseFloat(currentCandle.close);
+                const levels = this.calculateLevels(detection.signal, entryPrice, timeframe);
+                
+                // SIGNAL STRENGTH BASED TP/SL
+                let tpMultiplier = 1.0;
+                let slMultiplier = 1.0;
+                
+                switch(detection.strength) {
+                    case 1: tpMultiplier = 1.0; slMultiplier = 1.0; break;
+                    case 2: tpMultiplier = 1.3; slMultiplier = 0.8; break;
+                    case 3: tpMultiplier = 1.8; slMultiplier = 0.6; break; // COMBO
+                }
+
+                const adjustedLevels = {
+                    tp: (parseFloat(levels.tp) - entryPrice) * tpMultiplier + entryPrice,
+                    sl: (parseFloat(levels.sl) - entryPrice) * slMultiplier + entryPrice,
+                    rr: ((parseFloat(levels.tp) - entryPrice) * tpMultiplier / 
+                         Math.abs(parseFloat(levels.sl) - entryPrice) * slMultiplier).toFixed(1)
+                };
+
+                return {
+                    signal: detection.signal,
+                    patterns: detection.patterns,
+                    strength: detection.strength,
+                    isCombo: detection.isCombo,
+                    entryPrice,
+                    tp: adjustedLevels.tp.toFixed(2),
+                    sl: adjustedLevels.sl.toFixed(2),
+                    rr: adjustedLevels.rr,
+                    timeframe
+                };
+            }
+
+            // SIGNAL MESSAGE WITH BOTH PATTERNS
+            createSignalMessage(signalData) {
+                const patternNames = signalData.patterns.map(p => p.type).join(' + ');
+                const patternBadges = signalData.patterns.map(p => 
+                    `<span class="pattern-badge \( {p.type.toLowerCase()}"> \){p.type}</span>`
+                ).join('');
+                
+                let strengthText = '';
+                switch(signalData.strength) {
+                    case 1: strengthText = '🟡 NORMAL'; break;
+                    case 2: strengthText = '🟢 STRONG'; break;
+                    case 3: strengthText = '🔥 ULTRA STRONG (COMBO)'; break;
+                }
+
+                return `🚨 <b>XAUUSD ${signalData.signal} SIGNAL</b> 🚨
+
+📊 <b>Timeframe:</b> <code>${signalData.timeframe.toUpperCase()}</code>
+📈 <b>Patterns:</b> ${patternBadges}
+💪 <b>Strength:</b> ${strengthText}
+
+💰 <b>ENTRY:</b> <code>\[ {signalData.entryPrice.toFixed(2)}</code>
+🎯 <b>TAKE PROFIT:</b> <code> \]{signalData.tp}</code>
+🛑 <b>STOP LOSS:</b> <code>\[ {signalData.sl}</code>
+⚖️ <b>R:R:</b> <b>1:${signalData.rr}</b>
+
+🕐 <b>Time:</b> ${new Date().toLocaleString('en-US', {timeZone: 'Asia/Dubai'})}
+
+${signalData.isCombo ? '🚀 <b>DOUBLE CONFIRMATION - HIGH PROBABILITY!</b>' : '📈 <b>Quality Setup</b>'}
+
+#XAUUSD #${signalData.signal} #Trading`;
+            }
+
+            // MAIN CHECK FUNCTION
+            async checkSignals() {
+                const apiKey = document.getElementById('apiKey').value.trim();
+                
+                for (let tf of this.timeframes) {
+                    try {
+                        this.log(`🔍 Scanning ${tf} for Engulfing + Pin Bar...`, 'info');
+                        
+                        const response = await fetch(
+                            `https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=\( {tf}&outputsize=5&apikey= \){apiKey}`
+                        );
+                        const data = await response.json();
+
+                        if (data.status === 'error') {
+                            this.log(`❌ ${tf}: API Error`, 'error');
+                            continue;
+                        }
+
+                        if (data.values.length < 3) continue;
+
+                        // Get last 3 candles for better analysis
+                        const candles = data.values.slice(0, 3).reverse();
+                        const prevCandle = candles[0];
+                        const currentCandle = candles[1];
+
+                        const signalData = await this.generateSignal(prevCandle, currentCandle, tf);
+                        
+                        if (signalData) {
+                            // Log to dashboard
+                            this.logSignal(signalData);
+                            
+                            // Send to Telegram
+                            const tgToken = document.getElementById('tgToken').value.trim();
+                            const chatId = document.getElementById('chatId').value.trim();
+                            
+                            if (tgToken && chatId) {
+                                const message = this.createSignalMessage(signalData);
+                                const sent = await this.sendTelegram(tgToken, chatId, message);
+                                this.log(`📱 Telegram ${sent ? '✅ SENT' : '❌ FAILED'}`, sent ? 'success' : 'error');
+                            }
+                        }
+
+                        await new Promise(resolve => setTimeout(resolve, 1500));
+
+                    } catch (error) {
+                        this.log(`❌ \( {tf}: \){error.message}`, 'error');
+                    }
+                }
+            }
+
+            logSignal(signalData) {
+                const patternText = signalData.patterns.map(p => p.type).join(' + ');
+                const strengthEmoji = signalData.strength === 3 ? '🔥' : 
+                                    signalData.strength === 2 ? '🟢' : '🟡';
+                
+                this.log(`\( {strengthEmoji} \){signalData.signal} \( {patternText} ( \){signalData.timeframe})`, signalData.signal.toLowerCase());
+                this.log(`💰 ENTRY: \]{signalData.entryPrice.toFixed(2)} | TP: \[ {signalData.tp} | SL: \]{signalData.sl} | R:R 1:${signalData.rr}`, signalData.signal.toLowerCase());
+            }
+
+            // Other methods remain same (testAPI, start, stop, etc.)
+        }
+
+        // Initialize bot
+        let bot;
+        document.addEventListener('DOMContentLoaded', () => {
+            bot = new DualPatternBot();
+        });
+    </script>
+</body>
+</html>
